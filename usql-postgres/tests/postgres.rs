@@ -475,7 +475,7 @@ async fn migrate() {
         std::fs::write(dir.join(name).join("up.postgres"), sql).unwrap();
     }
 
-    let migrator = usql_migrate::Migrator::<Postgres, _>::new(
+    let migrator = usql_migrate::Migrator::<Postgres, _>::from_path(
         pool.clone(),
         usql_migrate::sql::SqlLoader,
         dir.clone(),

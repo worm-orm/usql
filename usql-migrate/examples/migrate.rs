@@ -1,5 +1,3 @@
-use std::path::PathBuf;
-
 use usql_core::Connector;
 use usql_migrate::{Migrator, sql::SqlLoader};
 use usql_sqlite::{Sqlite, SqliteOptions};
@@ -9,10 +7,10 @@ async fn main() -> Result<(), Box<dyn core::error::Error + Send + Sync>> {
     //
     let pool = Sqlite::create_pool(SqliteOptions::default()).await?;
 
-    let migrator = Migrator::<Sqlite, _>::new(
+    let migrator = Migrator::<Sqlite, _>::from_path(
         pool.clone(),
         SqlLoader::default(),
-        PathBuf::from("usql-migrate/examples/migrations"),
+        "usql-migrate/examples/migrations",
         "migrations".to_string(),
     );
 

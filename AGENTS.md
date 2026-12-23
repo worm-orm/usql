@@ -18,7 +18,7 @@ toolkit with a query builder, value types, migrations and row projection.
 | `usql-postgres` | PostgreSQL driver (tokio-postgres, deadpool). Needs a Tokio runtime. Feature: `rustls`. |
 | `usql-mysql` | MySQL driver (mysql_async, its own pool). Needs a Tokio runtime. Feature: `rustls`. |
 | `usql-any` | Runtime-selected driver; backends are feature-gated (`sqlite`, `sqlite-vector`, `postgres`, `mysql`). |
-| `usql-migrate` | Migrations and loaders; SQL file loader behind `sql`. |
+| `usql-migrate` | Migrations: `Migrator` runs a `MigrationSource`. `FsSource` reads a folder through a `MigrationLoader`; SQL file loader behind `sql`. |
 | `usql-project` | Row projection into nested results; `serde` and `bycat` features. |
 | `usql-util` | Utilities, including another projection implementation. |
 | `usql-quick` | QuickJS bindings (rquickjs, klaver). Types in `usql.d.ts`. |

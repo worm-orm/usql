@@ -1,8 +1,4 @@
-use futures::TryStreamExt;
-use std::{
-    collections::HashSet,
-    path::{Path, PathBuf},
-};
+use std::{collections::HashSet, path::PathBuf};
 
 // use usql::{
 //     Conn, Error,
@@ -19,19 +15,42 @@ use crate::{
     exec::Exec,
     loader::MigrationLoader,
     migration::{Migration, MigrationInfo, Runner},
+    source::{FsSource, MigrationSource},
 };
 
-pub struct Migrator<B, T>
+/// Runs the migrations of a [`MigrationSource`], and records the ones it has
+/// run in a table.
+pub struct Migrator<B, S>
 where
     B: Connector,
 {
     pool: B::Pool,
-    loader: T,
-    path: PathBuf,
+    source: S,
     table_name: String,
 }
 
-impl<B, T> Migrator<B, T>
+impl<B, L> Migrator<B, FsSource<L>>
+where
+    B: Connector,
+    L: MigrationLoader<B>,
+{
+    /// A migrator over the migrations in the folder at `path`, read with
+    /// `loader`.
+    pub fn from_path(
+        pool: B::Pool,
+        loader: L,
+        path: impl Into<PathBuf>,
+        table_name: String,
+    ) -> Migrator<B, FsSource<L>> {
+        Migrator {
+            pool,
+            source: FsSource::new(loader, path),
+            table_name,
+        }
+    }
+}
+
+impl<B, S> Migrator<B, S>
 where
     B: Connector + 'static,
     B::Error: Into<Box<dyn core::error::Error + Send + Sync>>
@@ -41,21 +60,20 @@ where
         + 'static,
     B::Connection: Send,
     for<'b> <B::Connection as Connection>::Transaction<'b>: Send + Sync,
-    T: MigrationLoader<B>,
-    <T::Migration as Runner<B>>::Error: Into<Box<dyn core::error::Error + Send + Sync>>,
-    T::Error: Into<Box<dyn core::error::Error + Send + Sync>>,
+    S: MigrationSource<B>,
+    <S::Migration as Runner<B>>::Error: Into<Box<dyn core::error::Error + Send + Sync>>,
+    S::Error: Into<Box<dyn core::error::Error + Send + Sync>>,
 {
-    pub fn new(pool: B::Pool, loader: T, path: PathBuf, table_name: String) -> Migrator<B, T> {
+    pub fn new(pool: B::Pool, source: S, table_name: String) -> Migrator<B, S> {
         Migrator {
             pool,
-            loader,
-            path,
+            source,
             table_name,
         }
     }
 
-    pub fn path(&self) -> &Path {
-        &self.path
+    pub fn source(&self) -> &S {
+        &self.source
     }
 
     pub async fn has_migrations(&self) -> Result<bool, Error<B>> {
@@ -73,7 +91,7 @@ where
         Ok(ret)
     }
 
-    pub async fn list_migrations(&self) -> Result<Vec<Migration<T::Migration>>, Error<B>> {
+    pub async fn list_migrations(&self) -> Result<Vec<Migration<S::Migration>>, Error<B>> {
         let conn = self.pool.get().await.map_err(Error::Connector)?;
 
         ensure_table(&conn, &self.table_name).await?;
@@ -115,12 +133,12 @@ where
     }
 }
 
-impl<B, T> Migrator<B, T>
+impl<B, S> Migrator<B, S>
 where
     B: Connector + 'static,
     B::Statement: 'static,
-    T: MigrationLoader<B>,
-    <T::Migration as Runner<B>>::Error: Into<Box<dyn core::error::Error + Send + Sync>>,
+    S: MigrationSource<B>,
+    <S::Migration as Runner<B>>::Error: Into<Box<dyn core::error::Error + Send + Sync>>,
     B::Connection: Send,
     B::Error: Into<Box<dyn core::error::Error + Send + Sync>>
         + core::error::Error
@@ -128,12 +146,12 @@ where
         + Sync
         + 'static,
     for<'b> <B::Connection as Connection>::Transaction<'b>: Send + Sync,
-    T::Error: Into<Box<dyn core::error::Error + Send + Sync>>,
+    S::Error: Into<Box<dyn core::error::Error + Send + Sync>>,
 {
     async fn migration_one(
         &self,
         conn: &mut B::Connection,
-        migrations: &Vec<MigrationInfo<T::Migration>>,
+        migrations: &Vec<MigrationInfo<S::Migration>>,
     ) -> Result<bool, Error<B>> {
         let trans = conn.begin().await.map_err(Error::Connector)?;
 
@@ -170,37 +188,17 @@ where
         Ok(true)
     }
 
-    async fn load_migrations(&self) -> Result<Vec<MigrationInfo<T::Migration>>, Error<B>> {
-        let readdir = tokio::fs::read_dir(&self.path).await.map_err(Error::load)?;
+    async fn load_migrations(&self) -> Result<Vec<MigrationInfo<S::Migration>>, Error<B>> {
+        let migrations = self.source.migrations().await.map_err(Error::load)?;
 
-        let mut readdir = tokio_stream::wrappers::ReadDirStream::new(readdir)
-            .map_ok(|m| m.path())
-            .try_collect::<Vec<_>>()
-            .await
-            .map_err(Error::load)?;
-
-        readdir.sort();
-
-        let mut migrations = Vec::with_capacity(readdir.len());
-
-        let mut seen = HashSet::new();
-
-        for path in readdir {
-            if !self.loader.can_load(&path).await {
-                continue;
+        let mut seen = HashSet::with_capacity(migrations.len());
+        for migration in &migrations {
+            if !seen.insert(migration.name.as_str()) {
+                return Err(Error::load(format!(
+                    "Migration '{}' already found",
+                    migration.name
+                )));
             }
-
-            let name = path.file_stem().unwrap().to_string_lossy().to_string();
-
-            if seen.contains(&name) {
-                return Err(Error::load(format!("Migration '{}' already found", name)));
-            }
-
-            let runner = self.loader.load(&path).await.map_err(Error::load)?;
-
-            seen.insert(name.clone());
-
-            migrations.push(MigrationInfo { name, runner });
         }
 
         Ok(migrations)

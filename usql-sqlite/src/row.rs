@@ -1,4 +1,8 @@
-use super::{connector::Sqlite, error::Error, util::sqlite_ref_to_usql};
+use super::{
+    connector::Sqlite,
+    error::Error,
+    util::{sqlite_ref_to_usql, vector_from_blob},
+};
 use rusqlite::types::{FromSql, FromSqlError, Value as SqliteValue, ValueRef as SqliteValueRef};
 use std::{borrow::Cow, collections::HashMap, string::String, sync::Arc, vec::Vec};
 use usql_core::Connector;
@@ -327,6 +331,24 @@ fn get_typed<'a>(value: ValueCow<'a>, ty: Type) -> Result<ValueCow<'a>, Error> {
                 });
             }
         },
+        Type::Vector => {
+            let items = match value.as_ref() {
+                ValueRef::ByteArray(bs) => vector_from_blob(bs),
+                // sqlite-vec also takes vectors as JSON text
+                ValueRef::Text(text) => serde_json::from_str::<Vec<f32>>(text).ok(),
+                ValueRef::Vector(items) => Some(items.to_vec()),
+                _ => None,
+            };
+            match items {
+                Some(items) => Value::Vector(items).into(),
+                None => {
+                    return Err(Error::Convert {
+                        found: value.as_ref().get_type(),
+                        expected: Type::Vector,
+                    });
+                }
+            }
+        }
         Type::Any => value,
     };
 

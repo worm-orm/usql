@@ -36,6 +36,7 @@ impl<'a> FromSql<'a> for Value {
                 Kind::Domain(inner) => return Value::from_sql(inner, raw),
                 Kind::Enum(_) => core::str::from_utf8(raw)?.into(),
                 Kind::Array(_) => Value::Array(Vec::<Value>::from_sql(ty, raw)?),
+                _ if super::encode::is_vector(ty) => Value::Vector(decode_vector(raw)?),
                 _ if <&str as FromSql>::accepts(ty) => <&str>::from_sql(ty, raw)?.into(),
                 _ if <Geob as FromSql>::accepts(ty) => Value::Geometry(Geob::from_sql(ty, raw)?),
                 _ => return Err(format!("unsupported postgres type {ty}").into()),
@@ -52,4 +53,19 @@ impl<'a> FromSql<'a> for Value {
     fn accepts(_ty: &Type) -> bool {
         true
     }
+}
+
+/// pgvector's binary format: the dimension count, an unused `i16`, then the items
+fn decode_vector(raw: &[u8]) -> Result<Vec<f32>, BoxError> {
+    let invalid = || -> BoxError { "invalid pgvector value".into() };
+    let (head, items) = raw.split_at_checked(4).ok_or_else(invalid)?;
+    let dims = i16::from_be_bytes([head[0], head[1]]);
+    let dims = usize::try_from(dims).map_err(|_| invalid())?;
+    if items.len() != dims * 4 {
+        return Err(invalid());
+    }
+    Ok(items
+        .chunks_exact(4)
+        .map(|item| f32::from_be_bytes([item[0], item[1], item[2], item[3]]))
+        .collect())
 }

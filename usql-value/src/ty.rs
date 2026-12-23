@@ -22,6 +22,7 @@ pub enum Type {
     Bool,
     Array(Box<Type>),
     Geometry(GeoType),
+    Vector,
     Any,
 }
 
@@ -81,6 +82,10 @@ impl Type {
     pub fn is_geometry(&self) -> bool {
         matches!(self, Type::Geometry(_))
     }
+
+    pub fn is_vector(&self) -> bool {
+        matches!(self, Type::Vector)
+    }
 }
 
 impl core::fmt::Display for Type {
@@ -101,6 +106,7 @@ impl core::fmt::Display for Type {
             Type::Bool => write!(f, "bool"),
             Type::Array(inner) => write!(f, "{}[]", inner),
             Type::Geometry(m) => write!(f, "geometry::{m}"),
+            Type::Vector => write!(f, "vector"),
             Type::Any => write!(f, "any"),
         }
     }
@@ -151,6 +157,7 @@ impl core::str::FromStr for Type {
             "double" => Ok(Type::Double),
             "uuid" => Ok(Type::Uuid),
             "bool" => Ok(Type::Bool),
+            "vector" => Ok(Type::Vector),
             s if s.starts_with("geometry::") => {
                 let geom_type = &s["geometry::".len()..];
                 match geom_type {
@@ -192,6 +199,7 @@ mod tests {
         assert_eq!(Type::Double.to_string(), "double");
         assert_eq!(Type::Uuid.to_string(), "uuid");
         assert_eq!(Type::Bool.to_string(), "bool");
+        assert_eq!(Type::Vector.to_string(), "vector");
         assert_eq!(Type::Array(Box::new(Type::Text)).to_string(), "text[]");
     }
 
@@ -209,6 +217,7 @@ mod tests {
         assert_eq!(Type::from_str("double").unwrap(), Type::Double);
         assert_eq!(Type::from_str("uuid").unwrap(), Type::Uuid);
         assert_eq!(Type::from_str("bool").unwrap(), Type::Bool);
+        assert_eq!(Type::from_str("vector").unwrap(), Type::Vector);
         assert_eq!(
             Type::from_str("text[]").unwrap(),
             Type::Array(Box::new(Type::Text))

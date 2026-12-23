@@ -90,6 +90,16 @@ pub fn convert(value: Value, ty: &Type, column: &PgType) -> Result<Value, Error>
                 geo => geo.map(Value::Geometry),
             }
         }
+        (Type::Vector, value @ Value::Vector(_)) => Some(value),
+        (Type::Vector, Value::Array(values)) => values
+            .iter()
+            .map(|value| float(value, false).map(|f| f as f32))
+            .collect::<Option<Vec<_>>>()
+            .map(Value::Vector),
+        // pgvector's text form, `[1,2,3]`
+        (Type::Vector, Value::Text(text)) => serde_json::from_str::<Vec<f32>>(text.as_str())
+            .ok()
+            .map(Value::Vector),
         _ => None,
     };
 
@@ -188,5 +198,23 @@ mod tests {
             Value::Array(vec![Value::BigInt(1), Value::Null])
         );
         assert!(convert(value, &Type::Array(Type::Text.into()), &PgType::INT4_ARRAY).is_err());
+    }
+
+    #[test]
+    fn vectors() {
+        assert_eq!(
+            run("[1,2.5]", Type::Vector, PgType::TEXT),
+            Some(Value::Vector(vec![1.0, 2.5]))
+        );
+        assert_eq!(
+            run(
+                Value::Array(vec![Value::Float(1.0.into()), Value::Int(2)]),
+                Type::Vector,
+                PgType::FLOAT4_ARRAY
+            ),
+            Some(Value::Vector(vec![1.0, 2.0]))
+        );
+        assert_eq!(run("x", Type::Vector, PgType::TEXT), None);
+        assert_eq!(run(1i32, Type::Vector, PgType::INT4), None);
     }
 }

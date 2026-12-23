@@ -34,7 +34,25 @@ pub fn usql_to_sqlite(value: Value) -> rusqlite::types::Value {
         }
         Value::Null => rusqlite::types::Value::Null,
         Value::Geometry(geo) => geo.into(),
+        Value::Vector(items) => rusqlite::types::Value::Blob(vector_to_blob(&items)),
     };
 
     val
+}
+
+/// sqlite-vec's float32 vector: the items as little-endian `f32`s
+pub fn vector_to_blob(items: &[f32]) -> Vec<u8> {
+    items.iter().flat_map(|item| item.to_le_bytes()).collect()
+}
+
+/// Read a float32 vector blob, `None` if its length isn't a multiple of four
+pub fn vector_from_blob(blob: &[u8]) -> Option<Vec<f32>> {
+    if blob.len() % 4 != 0 {
+        return None;
+    }
+    Some(
+        blob.chunks_exact(4)
+            .map(|item| f32::from_le_bytes([item[0], item[1], item[2], item[3]]))
+            .collect(),
+    )
 }

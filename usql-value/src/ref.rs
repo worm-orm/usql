@@ -34,6 +34,7 @@ pub enum ValueRef<'a> {
     Json(&'a JsonValue),
     Array(&'a [Value]),
     Geometry(GeobRef<'a>),
+    Vector(&'a [f32]),
 }
 
 impl ValueRef<'_> {
@@ -69,6 +70,7 @@ impl ValueRef<'_> {
                 GeometryRef::MultiPolygon(_) => Some(Type::Geometry(GeoType::MultiPolygon)),
                 GeometryRef::Collection(_) => Some(Type::Geometry(GeoType::Collection)),
             },
+            Self::Vector(_) => Some(Type::Vector),
         }
     }
 
@@ -87,7 +89,8 @@ impl ValueRef<'_> {
         is_uuid => Uuid,
         is_json => Json,
         is_array => Array,
-        is_geometry => Geometry
+        is_geometry => Geometry,
+        is_vector => Vector
     );
 
     pub fn is_null(&self) -> bool {
@@ -114,6 +117,7 @@ impl<'a> From<&'a Value> for ValueRef<'a> {
             Value::Json(j) => ValueRef::Json(j),
             Value::Array(arr) => ValueRef::Array(arr),
             Value::Geometry(geo) => ValueRef::Geometry(geo.as_ref()),
+            Value::Vector(v) => ValueRef::Vector(v),
         }
     }
 }
@@ -137,6 +141,7 @@ impl<'a> From<ValueRef<'a>> for Value {
             ValueRef::Json(j) => Value::Json(j.clone()),
             ValueRef::Array(arr) => Value::Array(arr.to_vec()),
             ValueRef::Geometry(geo) => Value::Geometry(geo.to_owned()),
+            ValueRef::Vector(v) => Value::Vector(v.to_vec()),
         }
     }
 }
@@ -169,6 +174,16 @@ impl fmt::Display for ValueRef<'_> {
                         write!(f, ", ")?;
                     }
                     write!(f, "{}", ValueRef::from(value))?;
+                }
+                write!(f, "]")
+            }
+            ValueRef::Vector(items) => {
+                write!(f, "[")?;
+                for (i, item) in items.iter().enumerate() {
+                    if i > 0 {
+                        write!(f, ", ")?;
+                    }
+                    write!(f, "{}", item)?;
                 }
                 write!(f, "]")
             }

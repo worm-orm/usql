@@ -26,6 +26,8 @@ pub enum Value {
     Json(JsonValue),
     Array(Vec<Value>),
     Geometry(Geob),
+    /// A vector of `f32`, such as an embedding (pgvector's `vector`, sqlite-vec's float32 blob)
+    Vector(Vec<f32>),
 }
 
 impl Value {
@@ -39,6 +41,11 @@ impl Value {
 
     pub fn is_null(&self) -> bool {
         matches!(self, Self::Null)
+    }
+
+    /// A vector value. `Vec<f32>` itself converts to an array, as every `Vec<T>` does.
+    pub fn vector(value: impl Into<Vec<f32>>) -> Value {
+        Value::Vector(value.into())
     }
 
     pub fn try_get<T: FromValue>(self) -> Result<T, T::Error> {

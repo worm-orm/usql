@@ -1,6 +1,7 @@
 use alloc::{
     format,
     string::{String, ToString},
+    vec::Vec,
 };
 use bytes::{BufMut, BytesMut};
 use geob::{Geob, GeobRef};
@@ -107,15 +108,62 @@ fn encode(value: ValueRef<'_>, ty: &Type, out: &mut BytesMut) -> Result<IsNull, 
             return Json(json).to_sql(ty, out);
         }
         ValueRef::Array(values) => match ty.kind() {
+            _ if is_vector(ty) => {
+                let items = values
+                    .iter()
+                    .map(|value| number(value.as_ref()))
+                    .collect::<Option<Vec<_>>>()
+                    .ok_or("only an array of numbers converts to the postgres type vector")?;
+                return encode_vector(&items, out);
+            }
             Kind::Array(_) => return values.to_sql(ty, out),
             _ if matches!(*ty, Type::JSON | Type::JSONB) => return Json(values).to_sql(ty, out),
             _ => {}
         },
         ValueRef::Geometry(geo) if <Geob as ToSql>::accepts(ty) => return geo.to_sql(ty, out),
+        ValueRef::Vector(items) => match ty.kind() {
+            _ if is_vector(ty) => return encode_vector(items, out),
+            Kind::Array(_) if *ty == Type::FLOAT4_ARRAY => return items.to_sql(ty, out),
+            Kind::Array(_) if *ty == Type::FLOAT8_ARRAY => {
+                let items = items.iter().map(|&f| f64::from(f)).collect::<Vec<_>>();
+                return items.to_sql(ty, out);
+            }
+            _ if matches!(*ty, Type::JSON | Type::JSONB) => return Json(items).to_sql(ty, out),
+            _ => {}
+        },
         _ => {}
     }
 
     Err(format!("cannot convert {} to the postgres type {ty}", name(value)).into())
+}
+
+/// pgvector's `vector`, an extension type whose OID differs between databases
+pub(super) fn is_vector(ty: &Type) -> bool {
+    ty.name() == "vector" && matches!(ty.kind(), Kind::Simple)
+}
+
+/// pgvector's binary format: the dimension count, an unused `i16`, then the items
+fn encode_vector(items: &[f32], out: &mut BytesMut) -> Result<IsNull, BoxError> {
+    let dims = i16::try_from(items.len())
+        .map_err(|_| format!("a vector of {} dimensions is too large", items.len()))?;
+    out.reserve(4 + 4 * items.len());
+    out.put_i16(dims);
+    out.put_i16(0);
+    for item in items {
+        out.put_f32(*item);
+    }
+    Ok(IsNull::No)
+}
+
+fn number(value: ValueRef<'_>) -> Option<f32> {
+    match value {
+        ValueRef::SmallInt(i) => Some(i.into()),
+        ValueRef::Int(i) => Some(i as f32),
+        ValueRef::BigInt(i) => Some(i as f32),
+        ValueRef::Float(f) => Some(f.0),
+        ValueRef::Double(f) => Some(f.0 as f32),
+        _ => None,
+    }
 }
 
 fn encode_int(value: i64, ty: &Type, out: &mut BytesMut) -> Result<IsNull, BoxError> {

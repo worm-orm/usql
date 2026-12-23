@@ -144,12 +144,17 @@ where
     type Error = ValueConversionError;
 
     fn from_value(value: Value) -> Result<Self, Self::Error> {
-        if let Value::Array(arr) = value {
-            arr.into_iter()
+        match value {
+            Value::Array(arr) => arr
+                .into_iter()
                 .map(T::from_value)
-                .collect::<Result<Vec<_>, _>>()
-        } else {
-            Err(Self::Error::NotJson)
+                .collect::<Result<Vec<_>, _>>(),
+            // A vector reads as its items, so `Vec<f32>` reads one
+            Value::Vector(items) => items
+                .into_iter()
+                .map(|item| T::from_value(item.into()))
+                .collect::<Result<Vec<_>, _>>(),
+            _ => Err(Self::Error::NotJson),
         }
     }
 }
@@ -204,6 +209,13 @@ pub(crate) mod bycat {
                     list.into()
                 }
                 crate::Value::Geometry(geo) => Value::String(geo.to_string().into()),
+                crate::Value::Vector(items) => {
+                    let mut list = bycat_value::List::<Value>::with_capacity(items.len());
+                    for item in items {
+                        list.push(Value::Number(item.into()));
+                    }
+                    list.into()
+                }
             };
 
             Ok(ret)

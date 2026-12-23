@@ -32,3 +32,7 @@ serde_json = { workspace = true }
 
 sqlite-vec = { version = "0.1", optional = true }
 rusqlite-geob = { git = "https://github.com/worm-orm/geob", optional = true }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt", "macros"] }
+futures = { version = "0.3" }

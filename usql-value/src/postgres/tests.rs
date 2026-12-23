@@ -158,3 +158,55 @@ fn numeric_round_trip() {
         assert!(numeric::decode(raw).is_err());
     }
 }
+
+#[test]
+fn vector() {
+    let ty = Type::new("vector".into(), 50_003, Kind::Simple, "public".into());
+    let value = Value::Vector(vec![1.0, -2.5, 0.125]);
+    let raw = encode(&value, &ty).expect("encode");
+    // The dimension count, an unused i16, then big-endian items
+    assert_eq!(&raw[..4], &[0, 3, 0, 0]);
+    assert_eq!(&raw[4..8], &1.0f32.to_be_bytes());
+    assert_eq!(raw.len(), 4 + 3 * 4);
+    assert_eq!(round_trip(value.clone(), &ty), value);
+    assert_eq!(
+        round_trip(Value::Vector(vec![]), &ty),
+        Value::Vector(vec![])
+    );
+
+    // An array of numbers is stored as a vector
+    let array = Value::Array(vec![
+        Value::Int(1),
+        Value::Double(2.5.into()),
+        Value::Float(3.0.into()),
+    ]);
+    assert_eq!(round_trip(array, &ty), Value::Vector(vec![1.0, 2.5, 3.0]));
+    assert!(encode(&Value::Array(vec![Value::from("x")]), &ty).is_none());
+
+    // And a vector as a float array or json
+    assert_eq!(
+        round_trip(value.clone(), &Type::FLOAT4_ARRAY),
+        Value::Array(vec![1.0f32.into(), (-2.5f32).into(), 0.125f32.into()])
+    );
+    assert_eq!(
+        round_trip(value.clone(), &Type::FLOAT8_ARRAY),
+        Value::Array(vec![1.0f64.into(), (-2.5f64).into(), 0.125f64.into()])
+    );
+    assert!(encode(&value, &Type::JSONB).is_some());
+    assert!(encode(&value, &Type::TEXT).is_none());
+    assert!(encode(&value, &Type::INT4_ARRAY).is_none());
+
+    // A truncated value is an error
+    assert!(Value::from_sql(&ty, &[0, 2, 0, 0, 0, 0, 0, 0]).is_err());
+    assert!(Value::from_sql(&ty, &[0, 1]).is_err());
+    assert!(Value::from_sql(&ty, &[0xff, 0xff, 0, 0]).is_err());
+
+    // A type that is named vector but isn't simple is not pgvector's
+    let domain = Type::new(
+        "vector".into(),
+        50_004,
+        Kind::Domain(Type::INT4),
+        "public".into(),
+    );
+    assert!(encode(&value, &domain).is_none());
+}

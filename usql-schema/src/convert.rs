@@ -300,7 +300,7 @@ fn column_type(ty: &Type) -> Option<ColumnType<'static>> {
         Type::Double => ColumnType::Double,
         Type::Uuid => ColumnType::Uuid,
         Type::Bool => ColumnType::Bool,
-        Type::Array(_) | Type::Geometry(_) | Type::Any => return None,
+        Type::Array(_) | Type::Geometry(_) | Type::Vector | Type::Any => return None,
     })
 }
 

@@ -54,6 +54,7 @@ pub fn to_param(value: ValueRef<'_>) -> Result<MyValue, Error> {
         }
         ValueRef::Array(_) => return Err(Error::Unsupported("arrays")),
         ValueRef::Geometry(_) => return Err(Error::Unsupported("geometry")),
+        ValueRef::Vector(_) => return Err(Error::Unsupported("vectors")),
     })
 }
 
@@ -298,6 +299,7 @@ mod tests {
             MyValue::Bytes(br#""a \"quoted\" string""#.to_vec())
         );
         assert!(to_param(ValueRef::Array(&[])).is_err());
+        assert!(to_param(ValueRef::Vector(&[1.0])).is_err());
     }
 
     #[test]

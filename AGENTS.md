@@ -68,6 +68,11 @@ cargo fmt -p <crate>
 - PostgreSQL parameters are converted to the type the server expects, and an
   error if they don't fit (`usql-value/src/postgres`). `NUMERIC` is read as text,
   and `TIMESTAMPTZ` as a naive timestamp in UTC.
+- `Value::Vector(Vec<f32>)` is an embedding. Postgres sends it in pgvector's binary format
+  to a type named `vector` (its OID differs between databases), and also stores a numeric
+  `Value::Array` into one. SQLite binds it as sqlite-vec's little-endian float32 blob, and
+  reads one back as a vector only with `Type::Vector`. MySQL rejects it. `Vec<f32>` still
+  converts to `Value::Array`, as every `Vec<T>` does, so build one with `Value::vector`.
 - `usql-schema` has one module per database and no changes to the driver traits.
   Schema and table names are bound, or quoted where SQLite requires an identifier.
   What `to_builder` can't express must be added to `omitted`.

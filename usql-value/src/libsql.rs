@@ -28,6 +28,9 @@ impl IntoValue for Value {
                 libsql::Value::Text(string)
             }
             Value::Null => libsql::Value::Null,
+            Value::Vector(items) => {
+                libsql::Value::Blob(items.iter().flat_map(|f| f.to_le_bytes()).collect())
+            }
         };
 
         Ok(ret)

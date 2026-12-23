@@ -535,3 +535,70 @@ async fn tls() {
         assert!(pool.get().await.is_err());
     }
 }
+
+#[tokio::test]
+async fn pgvector() {
+    let conn = connect(&url!()).await;
+    if conn
+        .exec_batch("CREATE EXTENSION IF NOT EXISTS vector")
+        .await
+        .is_err()
+    {
+        eprintln!("skipped: pgvector is not installed");
+        return;
+    }
+    let a = Value::Vector(vec![1.0, 2.0, 3.0]);
+    let rows = query(
+        &conn,
+        "SELECT $1::vector, vector_dims($1::vector), $1::vector <-> $2::vector, $1::vector::real[], $1::vector::text",
+        vec![a.clone(), Value::Vector(vec![1.0, 2.0, 5.0])],
+    )
+    .await
+    .unwrap();
+    let row = &rows[0];
+    assert_eq!(row.get(ColumnIndex::Index(0)).unwrap().to_owned(), a);
+    assert_eq!(
+        row.get(ColumnIndex::Index(1)).unwrap().to_owned(),
+        Value::Int(3)
+    );
+    assert_eq!(
+        row.get(ColumnIndex::Index(2)).unwrap().to_owned(),
+        Value::from(2.0f64)
+    );
+    // An array and pgvector's text form read as a vector by its type
+    for idx in [3, 4] {
+        assert_eq!(
+            row.get_typed(ColumnIndex::Index(idx), Type::Vector)
+                .unwrap()
+                .to_owned(),
+            a
+        );
+    }
+
+    // An array of numbers is stored into a vector column
+    conn.exec_batch("CREATE TEMP TABLE usql_vectors(v vector(3))")
+        .await
+        .unwrap();
+    let mut stmt = conn
+        .prepare("INSERT INTO usql_vectors(v) VALUES ($1)")
+        .await
+        .unwrap();
+    let array = Value::Array(vec![
+        Value::Int(1),
+        Value::from(2.0f64),
+        Value::from(3.0f32),
+    ]);
+    conn.exec(&mut stmt, vec![array.into()]).await.unwrap();
+    assert_eq!(
+        one(&conn, "SELECT v FROM usql_vectors", vec![])
+            .await
+            .unwrap(),
+        a
+    );
+    // A wrong dimension count is the server's error
+    assert!(
+        conn.exec(&mut stmt, vec![Value::Vector(vec![1.0]).into()])
+            .await
+            .is_err()
+    );
+}

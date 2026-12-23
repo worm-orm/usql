@@ -260,6 +260,8 @@ fn column_type(name: &str) -> Option<Type> {
         "timestamp without time zone" | "timestamp with time zone" => Type::DateTime,
         "uuid" => Type::Uuid,
         "json" | "jsonb" => Type::Json,
+        // pgvector, as in "vector(3)"
+        "vector" => Type::Vector,
         "geometry" | "geography" => {
             let ty = args?.split(',').next()?.to_ascii_lowercase();
             Type::Geometry(match ty.trim_end_matches(['z', 'm']) {
@@ -527,6 +529,7 @@ mod tests {
                 Some(Type::Geometry(GeoType::Point)),
             ),
             ("geometry", None),
+            ("public.vector(3)", Some(Type::Vector)),
             ("interval", None),
         ] {
             assert_eq!(column_type(name), ty, "{name}");

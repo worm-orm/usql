@@ -5,7 +5,9 @@ edition = "2024"
 
 [features]
 # default = ["sql"]
-sql = []
+# Reads migrations from the file system, using Tokio.
+fs = ["dep:tokio", "dep:tokio-stream"]
+sql = ["fs"]
 
 [dependencies]
 usql-core = { path = "../usql-core" }
@@ -14,15 +16,14 @@ usql-builder = { path = "../usql-builder" }
 futures = { version = "0.3" }
 chrono = { version = "0.4", features = ["now"] }
 
-tokio = { version = "1", features = ["fs"] }
-tokio-stream = { version = "0.1", features = ["fs"] }
+tokio = { version = "1", features = ["fs"], optional = true }
+tokio-stream = { version = "0.1", features = ["fs"], optional = true }
 thiserror = { version = "2" }
 
 [dev-dependencies]
 futures-executor = "0.3"
 tokio = { version = "1", features = ["macros", "rt"] }
 usql-sqlite = { path = "../usql-sqlite" }
-
 
 [[example]]
 name = "migrate"

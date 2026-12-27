@@ -10,9 +10,7 @@ rustls = ["mysql_async/rustls-tls", "mysql_async/ring", "mysql_async/tls12"]
 usql-core = { path = "../usql-core" }
 usql-value = { path = "../usql-value", features = ["serde"] }
 
-mysql_async = { version = "0.37", default-features = false, features = [
-    "minimal-rust",
-] }
+mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust"] }
 
 async-lock = { workspace = true }
 async-stream = { version = "0.3" }

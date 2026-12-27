@@ -1,9 +1,12 @@
+#[cfg(feature = "fs")]
 use std::path::{Path, PathBuf};
 
-use usql_core::{Connection, Connector, Executor, Pool};
-use usql_migrate::{
-    Exec, FsSource, MigrationInfo, MigrationLoader, MigrationSource, Migrator, Runner,
-};
+#[cfg(feature = "fs")]
+use usql_core::Pool;
+use usql_core::{Connection, Connector, Executor};
+use usql_migrate::{Exec, MigrationInfo, MigrationSource, Migrator, Runner};
+#[cfg(feature = "fs")]
+use usql_migrate::{FsSource, MigrationLoader};
 use usql_sqlite::{Sqlite, SqliteOptions};
 
 const FIRST: &str = "CREATE TABLE migrated(id INTEGER)";
@@ -49,8 +52,10 @@ where
 }
 
 /// Loads `.sql` and `.txt` files.
+#[cfg(feature = "fs")]
 struct Files;
 
+#[cfg(feature = "fs")]
 impl<B: Connector + 'static> MigrationLoader<B> for Files
 where
     for<'a> <B::Connection as Connection>::Transaction<'a>: Send + Sync,
@@ -69,8 +74,10 @@ where
 }
 
 /// A folder of files, removed when dropped.
+#[cfg(feature = "fs")]
 struct Folder(PathBuf);
 
+#[cfg(feature = "fs")]
 impl Folder {
     fn new(name: &str, files: &[(&str, &str)]) -> Folder {
         let path = std::env::temp_dir().join(format!("usql-migrate-{}-{name}", std::process::id()));
@@ -82,6 +89,7 @@ impl Folder {
     }
 }
 
+#[cfg(feature = "fs")]
 impl Drop for Folder {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
@@ -140,6 +148,7 @@ async fn rejects_duplicate_names_from_any_source() {
     assert_eq!(err.to_string(), "Load: Migration 'same' already found");
 }
 
+#[cfg(feature = "fs")]
 #[tokio::test]
 async fn reads_a_folder_sorted_and_filtered() {
     let folder = Folder::new(
@@ -171,6 +180,7 @@ async fn reads_a_folder_sorted_and_filtered() {
         .unwrap();
 }
 
+#[cfg(feature = "fs")]
 #[tokio::test]
 async fn folder_rejects_duplicate_stems_and_a_missing_folder() {
     let folder = Folder::new(

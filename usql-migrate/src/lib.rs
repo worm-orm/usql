@@ -1,6 +1,8 @@
 mod data;
 mod error;
 mod exec;
+#[cfg(feature = "fs")]
+mod fs_source;
 mod loader;
 mod migration;
 mod migrator;
@@ -15,5 +17,8 @@ pub use self::{
     loader::MigrationLoader,
     migration::{Migration, MigrationInfo, Runner},
     migrator::Migrator,
-    source::{FsSource, MigrationSource},
+    source::MigrationSource,
 };
+
+#[cfg(feature = "fs")]
+pub use self::fs_source::FsSource;

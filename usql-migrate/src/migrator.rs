@@ -1,4 +1,6 @@
-use std::{collections::HashSet, path::PathBuf};
+use std::collections::HashSet;
+#[cfg(feature = "fs")]
+use std::path::PathBuf;
 
 // use usql::{
 //     Conn, Error,
@@ -9,13 +11,16 @@ use std::{collections::HashSet, path::PathBuf};
 use chrono::Utc;
 use usql_core::{Connection, Connector, Executor, Pool, Transaction};
 
+#[cfg(feature = "fs")]
+use crate::fs_source::FsSource;
+#[cfg(feature = "fs")]
+use crate::loader::MigrationLoader;
 use crate::{
     data::{Entry, ensure_table, get_entry, insert_migration, list_entries},
     error::Error,
     exec::Exec,
-    loader::MigrationLoader,
     migration::{Migration, MigrationInfo, Runner},
-    source::{FsSource, MigrationSource},
+    source::MigrationSource,
 };
 
 /// Runs the migrations of a [`MigrationSource`], and records the ones it has
@@ -29,6 +34,7 @@ where
     table_name: String,
 }
 
+#[cfg(feature = "fs")]
 impl<B, L> Migrator<B, FsSource<L>>
 where
     B: Connector,
